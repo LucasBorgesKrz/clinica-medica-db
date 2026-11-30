@@ -38,7 +38,6 @@ clinica-medica-db/
 │   ├── DER.md                      # Diagramas + cardinalidades
 │   ├── mer-conceitual.png / .pdf   # MER (modelo conceitual)
 │   ├── modelo-logico.png / .pdf    # Modelo lógico (tabelas com PK/FK)
-│   ├── pitch.md                    # Roteiro da apresentação de 3 minutos
 │   └── execucao/                   # Saída real da execução de cada script no PostgreSQL
 └── src/                            # Código da aplicação (próximas entregas)
 ```
@@ -497,7 +496,3 @@ SELECT id, status FROM consultas WHERE id = 8;   -- 8 | agendada   (voltou ao or
 **Índices em excesso.** Um índice é como o índice remissivo de um livro: acelera muito a **leitura** (no nosso teste, a busca do histórico de um paciente caiu de ~30 ms para ~0,07 ms). Mas ele é uma **estrutura extra que precisa ser mantida**. A cada `INSERT`, `UPDATE` ou `DELETE`, o banco atualiza a tabela **e todos os índices dela**, então quanto mais índices, mais lenta fica a **escrita**. Numa clínica, isso significa agendamentos e cadastros mais lentos no horário de pico. Índices também **ocupam espaço**: no nosso banco, a tabela `consultas` tem 16 MB de dados e **20 MB de índices**. Isso aumenta o custo de disco, de memória (cache) e o tempo de backup. Além disso, índices que nenhuma consulta usa só trazem custo, e o otimizador perde tempo avaliando opções. Por isso só criamos índices para as **consultas frequentes** levantadas nos requisitos (busca por e-mail, relatórios por status/período, histórico do paciente e FKs usadas em `JOIN`), e confirmamos com `EXPLAIN` que cada um é realmente usado.
 
 **Menor privilégio.** Cada usuário deve ter **só as permissões necessárias para o seu trabalho**, porque o estrago possível é sempre igual às permissões que ele tem. Se todos usassem o superusuário `postgres`, um analista (ou um estagiário) poderia rodar sem querer um `DELETE` sem `WHERE` e apagar a tabela de pacientes. Uma falha de segurança na aplicação (como SQL Injection) também daria ao invasor **controle total do banco**. Com permissões restritas, o próprio banco bloqueia o erro: no nosso teste, o analista recebeu `permission denied` ao tentar apagar, alterar ou ler prontuários, e nem o admin consegue `DROP TABLE`. O menor privilégio também ajuda a cumprir a **LGPD**: dados de saúde só ficam visíveis para quem realmente precisa deles. E facilita a **auditoria**, porque cada pessoa ou sistema tem seu próprio usuário e dá para saber quem fez o quê.
-
-## 🎤 Apresentação (pitch de 3 minutos)
-
-O roteiro da apresentação individual está em [`docs/pitch.md`](docs/pitch.md).
