@@ -1,6 +1,6 @@
 -- =============================================================
--- Testes de integridade (BÔNUS) — executar DEPOIS do 02_dados_teste.sql
---   psql -U postgres -d clinica_medica -f database/03_testes_integridade.sql
+-- 06_testes_integridade.sql — Testes de PK/FK/CHECK (bônus da Entrega 2)
+--   psql -U postgres -d clinica_medica -f database/06_testes_integridade.sql
 --
 -- Todos os comandos abaixo DEVEM FALHAR. Cada erro mostra o banco
 -- protegendo a integridade dos dados.
@@ -12,9 +12,9 @@
 INSERT INTO medicos (nome, crm, especialidade_id, valor_consulta)
 VALUES ('Dr. Fantasma', '999999-MA', 99, 300.00);
 
-\echo '--- Teste 2: FK inexistente (consulta para paciente 500, que não existe)'
+\echo '--- Teste 2: FK inexistente (consulta para paciente 999999, que não existe)'
 INSERT INTO consultas (paciente_id, medico_id, data_hora, valor)
-VALUES (500, 1, '2026-12-10 09:00', 200.00);
+VALUES (999999, 1, '2026-12-10 09:00', 200.00);
 
 \echo '--- Teste 3: PK duplicada (especialidade com id 1, que já existe)'
 INSERT INTO especialidades (id, nome) VALUES (1, 'Dermatologia');

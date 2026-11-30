@@ -18,6 +18,7 @@ Projeto final da disciplina de Banco de Dados: modelagem e implementação do ba
 |---|---|---|
 | 1 | Escopo, requisitos, entidades e decisão tecnológica | [Entrega 1](#entrega-1--escopo-inicial) |
 | 2 | MER, modelo lógico, normalização (3FN), PK e FK | [Entrega 2](#entrega-2--mer-normalização-e-chaves) |
+| 3 | DDL, DML, índices, usuários/permissões e transações | [Entrega 3](#entrega-3--scripts-índices-segurança-e-transações) |
 
 ---
 
@@ -26,25 +27,36 @@ Projeto final da disciplina de Banco de Dados: modelagem e implementação do ba
 ```
 clinica-medica-db/
 ├── README.md                       # Documentação do projeto (este arquivo)
-├── database/
-│   ├── init.sql                    # DDL: cria o banco e as tabelas (PK, FK, CHECK)
-│   ├── 02_dados_teste.sql          # DML: dados de teste + consultas com JOIN
-│   └── 03_testes_integridade.sql   # Bônus: comandos que violam PK/FK (devem falhar)
+├── database/                       # Scripts SQL — executar NA ORDEM numérica
+│   ├── 01_ddl.sql                  # DDL: cria o banco e as tabelas (PK, FK, NOT NULL, UNIQUE, CHECK)
+│   ├── 02_dml.sql                  # DML: dados de teste (5+ registros por tabela)
+│   ├── 03_indices.sql              # Índices + EXPLAIN ANALYZE antes/depois
+│   ├── 04_seguranca.sql            # Usuários admin / analista / app e permissões
+│   ├── 05_transacoes.sql           # Transações: COMMIT e ROLLBACK
+│   └── 06_testes_integridade.sql   # Violações de PK/FK/CHECK (bônus da Entrega 2)
 ├── docs/
 │   ├── DER.md                      # Diagramas + cardinalidades
 │   ├── mer-conceitual.png / .pdf   # MER (modelo conceitual)
 │   ├── modelo-logico.png / .pdf    # Modelo lógico (tabelas com PK/FK)
-│   └── execucao/                   # Saída real da execução dos scripts no PostgreSQL
+│   ├── pitch.md                    # Roteiro da apresentação de 3 minutos
+│   └── execucao/                   # Saída real da execução de cada script no PostgreSQL
 └── src/                            # Código da aplicação (próximas entregas)
 ```
 
 ### Como executar
 
+Os scripts devem ser executados **na ordem**, com um usuário administrador do PostgreSQL (ex.: `postgres`):
+
 ```bash
-psql -U postgres -f database/init.sql
-psql -U postgres -d clinica_medica -f database/02_dados_teste.sql
-psql -U postgres -d clinica_medica -f database/03_testes_integridade.sql
+psql -U postgres -f database/01_ddl.sql
+psql -U postgres -d clinica_medica -f database/02_dml.sql
+psql -U postgres -d clinica_medica -f database/03_indices.sql
+psql -U postgres -d clinica_medica -f database/04_seguranca.sql
+psql -U postgres -d clinica_medica -f database/05_transacoes.sql
+psql -U postgres -d clinica_medica -f database/06_testes_integridade.sql
 ```
+
+> No **pgAdmin**: abra o *Query Tool*, carregue cada arquivo e execute. O `01_ddl.sql` usa o comando `\c` (exclusivo do psql). No pgAdmin, rode o `CREATE DATABASE` separado e depois abra o Query Tool no banco `clinica_medica`.
 
 ---
 ---
@@ -118,7 +130,7 @@ Escolhemos **PostgreSQL** porque o núcleo do sistema é o **agendamento de cons
 ## Parte 3 — Tarefa de Casa (Desafio)
 
 - **DER:** ver [`docs/DER.md`](docs/DER.md).
-- **Script inicial:** [`database/init.sql`](database/init.sql) cria o banco `clinica_medica` e as tabelas, começando pela tabela principal `pacientes`.
+- **Script inicial:** [`database/01_ddl.sql`](database/01_ddl.sql) *(na época chamado `init.sql`)* cria o banco `clinica_medica` e as tabelas, começando pela tabela principal `pacientes`.
 
 ### ⭐ Bônus — Regras de negócio no banco
 
@@ -240,7 +252,7 @@ Além das chaves, existem **chaves candidatas** com `UNIQUE`: `pacientes.cpf`, `
 
 ### Script DDL
 
-O script completo está em [`database/init.sql`](database/init.sql). Todas as constraints têm **nome explícito** (`pk_`, `fk_`, `uq_`, `ck_`), o que deixa as mensagens de erro mais claras. Exemplo da tabela associativa:
+O script completo está em [`database/01_ddl.sql`](database/01_ddl.sql). Todas as constraints têm **nome explícito** (`pk_`, `fk_`, `uq_`, `ck_`), o que deixa as mensagens de erro mais claras. Exemplo da tabela associativa:
 
 ```sql
 CREATE TABLE prescricoes (
@@ -265,9 +277,11 @@ Os scripts foram executados no **PostgreSQL 16.2**. A saída completa de cada ex
 
 | Script | O que faz | Saída |
 |---|---|---|
-| `init.sql` | Cria o banco e as 7 tabelas | [01_init.txt](docs/execucao/01_init.txt) |
-| `02_dados_teste.sql` | Insere dados em 7 tabelas relacionadas e faz `JOIN` entre elas | [02_dados_teste.txt](docs/execucao/02_dados_teste.txt) |
-| `03_testes_integridade.sql` | Tenta inserir dados inválidos (bônus) | [03_testes_integridade.txt](docs/execucao/03_testes_integridade.txt) |
+| `01_ddl.sql` *(antes `init.sql`)* | Cria o banco e as 7 tabelas | [01_ddl.txt](docs/execucao/01_ddl.txt) |
+| `02_dml.sql` *(antes `02_dados_teste.sql`)* | Insere dados em 7 tabelas relacionadas e faz `JOIN` entre elas | [02_dml.txt](docs/execucao/02_dml.txt) |
+| `06_testes_integridade.sql` *(antes `03_testes_integridade.sql`)* | Tenta inserir dados inválidos (bônus) | [06_testes_integridade.txt](docs/execucao/06_testes_integridade.txt) |
+
+> Na Entrega 3 os scripts foram renumerados (padrão `01_`, `02_`…) e a massa de dados aumentou. Os resultados abaixo são os da Entrega 2.
 
 **Prova de que as FKs ligam as tabelas** — `JOIN` entre `consultas`, `pacientes`, `medicos` e `especialidades`:
 
@@ -297,7 +311,7 @@ Todos os comandos abaixo foram **rejeitados pelo banco** (mensagens reais da exe
 | # | Tentativa | Erro retornado pelo PostgreSQL |
 |---|---|---|
 | 1 | Médico com `especialidade_id = 99` (não existe) | `violates foreign key constraint "fk_medicos_especialidade"` — *Key (especialidade_id)=(99) is not present in table "especialidades".* |
-| 2 | Consulta para `paciente_id = 500` (não existe) | `violates foreign key constraint "fk_consultas_paciente"` — *Key (paciente_id)=(500) is not present in table "pacientes".* |
+| 2 | Consulta para `paciente_id = 999999` (não existe) | `violates foreign key constraint "fk_consultas_paciente"` — *Key (paciente_id)=(999999) is not present in table "pacientes".* |
 | 3 | Especialidade com `id = 1` (já existe) | `duplicate key value violates unique constraint "pk_especialidades"` — *Key (id)=(1) already exists.* |
 | 4 | Mesmo remédio 2x na mesma receita | `duplicate key value violates unique constraint "pk_prescricoes"` — *Key (prontuario_id, medicamento_id)=(1, 2) already exists.* |
 | 5 | Excluir paciente que tem consultas | `update or delete on table "pacientes" violates foreign key constraint "fk_consultas_paciente"` — *Key (id)=(1) is still referenced from table "consultas".* |
@@ -343,3 +357,147 @@ Resultado: o telefone do Carlos agora existe em **um único lugar** (`pacientes`
 A normalização é crucial porque a raiz das três anomalias é a **redundância**, ou seja, a mesma informação guardada em mais de um lugar. Quando um dado se repete, toda **atualização** precisa ser feita em várias linhas, e basta esquecer uma para o banco ficar **inconsistente** (o mesmo paciente com dois telefones). Quando informações de assuntos diferentes ficam na mesma tabela, uma não pode existir sem a outra: não se consegue **inserir** um médico sem uma consulta, e ao **excluir** a última consulta perde-se o médico junto. Aplicando a 1FN, 2FN e 3FN, cada fato passa a ser guardado **uma única vez, na tabela do assunto a que pertence**, e cada atributo depende "da chave, da chave inteira e de nada além da chave". Assim, atualizar é alterar uma linha, inserir não exige dados inventados e excluir não apaga informação de outro assunto. Um benefício extra é a economia de espaço e índices menores.
 
 A **Chave Primária (PK)** garante a **integridade de entidade**: cada registro é **único e identificável**, nunca nulo e nunca duplicado. É ela que permite apontar para "este paciente" sem ambiguidade (o teste 3 mostrou o banco recusando um `id` repetido, e o teste 4 recusando o mesmo remédio duas vezes na mesma receita). A **Chave Estrangeira (FK)** garante a **integridade referencial**: um registro só pode apontar para outro **que realmente existe**, e o banco impede que um registro "pai" seja apagado enquanto tiver "filhos". Assim, **nenhum relacionamento fica órfão**: não existe consulta de paciente inexistente (teste 2), médico de especialidade inexistente (teste 1) ou consulta sem paciente porque o paciente foi apagado (teste 5). Como essas regras ficam **no próprio banco**, e não só no código da aplicação, elas valem para qualquer sistema, script ou usuário que acesse os dados. É isso que sustenta a confiabilidade dos sistemas transacionais (OLTP).
+
+---
+---
+
+# Entrega 3 — Scripts, Índices, Segurança e Transações
+
+Todos os scripts estão em [`database/`](database/), numerados na ordem de execução, e foram **executados no PostgreSQL 16.2**. A saída real de cada um está em [`docs/execucao/`](docs/execucao/).
+
+| Ordem | Script | Conteúdo | Saída da execução |
+|---|---|---|---|
+| 1 | [`01_ddl.sql`](database/01_ddl.sql) | Cria o banco e as 7 tabelas | [01_ddl.txt](docs/execucao/01_ddl.txt) |
+| 2 | [`02_dml.sql`](database/02_dml.sql) | Dados de teste | [02_dml.txt](docs/execucao/02_dml.txt) |
+| 3 | [`03_indices.sql`](database/03_indices.sql) | Massa de dados + índices + `EXPLAIN ANALYZE` | [03_indices.txt](docs/execucao/03_indices.txt) |
+| 4 | [`04_seguranca.sql`](database/04_seguranca.sql) | Usuários e permissões + testes de acesso negado | [04_seguranca.txt](docs/execucao/04_seguranca.txt) |
+| 5 | [`05_transacoes.sql`](database/05_transacoes.sql) | Transações com `COMMIT` e `ROLLBACK` | [05_transacoes.txt](docs/execucao/05_transacoes.txt) |
+| 6 | [`06_testes_integridade.sql`](database/06_testes_integridade.sql) | Violações de PK/FK (bônus da Entrega 2) | [06_testes_integridade.txt](docs/execucao/06_testes_integridade.txt) |
+
+## Parte 1 — Manipulação e Validação de Dados
+
+### DDL — [`01_ddl.sql`](database/01_ddl.sql)
+
+Cria o banco `clinica_medica` e as 7 tabelas do modelo lógico da Entrega 2. Todas as constraints têm nome explícito:
+
+| Constraint | Quantidade | Exemplos |
+|---|---|---|
+| `PRIMARY KEY` | 7 (uma composta) | `pk_pacientes (id)`, `pk_prescricoes (prontuario_id, medicamento_id)` |
+| `FOREIGN KEY` | 6 | `fk_consultas_paciente`, `fk_consultas_medico`, `fk_prescricoes_medicamento` |
+| `NOT NULL` | todas as colunas obrigatórias | `nome`, `cpf`, `data_hora`, `valor`… |
+| `UNIQUE` | 5 | `uq_pacientes_cpf`, `uq_medicos_crm`, `uq_prontuarios_consulta` |
+| `CHECK` | 9 | `valor >= 0`, CPF com 11 dígitos, `status IN (...)` |
+
+### DML — [`02_dml.sql`](database/02_dml.sql)
+
+O cenário simula uma semana de atendimentos de uma clínica em São Luís (MA):
+
+| Tabela | Registros |
+|---|---|
+| especialidades | 5 |
+| pacientes | 8 |
+| medicamentos | 6 |
+| medicos | 6 |
+| consultas | 10 (realizadas, agendadas, confirmadas e canceladas) |
+| prontuarios | 5 |
+| prescricoes | 7 |
+
+O script termina com `SELECT`s com `JOIN` que conferem os relacionamentos.
+
+## Parte 2 — Otimização e Segurança
+
+### Índices — [`03_indices.sql`](database/03_indices.sql)
+
+Com só 10 consultas, o PostgreSQL lê a tabela inteira mesmo com índice, porque é mais rápido. Para medir o efeito real, o script primeiro gera uma **massa de dados** com `generate_series`: **20.000 pacientes e 200.000 consultas** históricas. Depois roda `EXPLAIN ANALYZE` **antes e depois** dos índices.
+
+| Índice | Tipo | Consulta que otimiza |
+|---|---|---|
+| `ix_pacientes_email` | **simples** | Busca de paciente por e-mail (login/cadastro) |
+| `ix_consultas_status_data (status, data_hora)` | **composto** | Relatórios por status e período (ex.: faltas do mês) |
+| `ix_consultas_paciente_data (paciente_id, data_hora)` | **composto** | Histórico do paciente, já ordenado por data |
+| `ix_medicos_especialidade` / `ix_prescricoes_medicamento` | simples (FK) | `JOIN`s. O PostgreSQL **não** cria índice em FK automaticamente |
+
+> No índice composto, a coluna de **igualdade** (`status = 'faltou'`) vem antes da coluna de **intervalo** (`data_hora` entre duas datas). Assim o banco vai direto ao "bloco" daquele status e percorre só o período pedido.
+
+**Resultado do `EXPLAIN ANALYZE` (execução real):**
+
+| Consulta | Antes | Depois | Ganho |
+|---|---|---|---|
+| Q1: paciente por e-mail | `Seq Scan` — **1,52 ms** | `Index Scan using ix_pacientes_email` — **0,03 ms** | ~46× |
+| Q2: faltas em mar/2025 | `Parallel Seq Scan` — **41,7 ms** | `Bitmap Index Scan on ix_consultas_status_data` — **0,53 ms** | ~78× |
+| Q3: histórico do paciente 15 | `Parallel Seq Scan` — **30,7 ms** | `Bitmap Index Scan on ix_consultas_paciente_data` — **0,07 ms** | ~470× |
+
+*Os tempos variam a cada execução. O que importa é a troca de `Seq Scan` (leitura da tabela inteira) por `Index Scan` (busca direta).*
+
+**O custo dos índices:** o próprio script mede o espaço em disco. A tabela `consultas` ocupa **16 MB de dados** e **20 MB só de índices**, ou seja, os índices já são maiores que a tabela (ver Parte 4).
+
+### Usuários e Permissões — [`04_seguranca.sql`](database/04_seguranca.sql)
+
+| Usuário | Papel | Permissões |
+|---|---|---|
+| `clinica_admin` | Gestor do sistema | `SELECT`, `INSERT`, `UPDATE`, `DELETE` em todas as tabelas. **Não** é superusuário nem dono: não pode `DROP` nem `TRUNCATE` |
+| `clinica_analista` | Relatórios / BI | **Somente `SELECT`**, e **sem acesso** a `prontuarios` e `prescricoes` (dados de saúde = dado sensível na LGPD) |
+| `clinica_app` | Usado pela aplicação (dica: *nunca use o `postgres`*) | `SELECT`, `INSERT`, `UPDATE`, **sem `DELETE`**: consultas são canceladas, nunca apagadas |
+
+Além disso, o script faz `REVOKE ALL ... FROM PUBLIC`: quem não recebeu permissão não consegue nem conectar no banco.
+
+**Demonstração** (o script usa `SET ROLE`, que faz a sessão agir como o usuário; equivale a `psql -U clinica_analista -d clinica_medica`):
+
+| Usuário | Tentativa | Resultado real |
+|---|---|---|
+| analista | `SELECT ... FROM consultas` | ✅ permitido |
+| analista | `DELETE FROM consultas WHERE id = 9` | ❌ `ERROR: permission denied for table consultas` |
+| analista | `UPDATE medicos SET valor_consulta = 0` | ❌ `ERROR: permission denied for table medicos` |
+| analista | `INSERT INTO pacientes ...` | ❌ `ERROR: permission denied for table pacientes` |
+| analista | `SELECT * FROM prontuarios` | ❌ `ERROR: permission denied for table prontuarios` |
+| app | `UPDATE consultas SET status = 'cancelada'` | ✅ permitido |
+| app | `DELETE FROM consultas WHERE id = 10` | ❌ `ERROR: permission denied for table consultas` |
+| admin | `INSERT` + `UPDATE` + `DELETE` em `medicamentos` | ✅ permitido |
+| admin | `DROP TABLE consultas` | ❌ `ERROR: must be owner of table consultas` |
+| admin | `TRUNCATE TABLE pacientes` | ❌ `ERROR: permission denied for table pacientes` |
+
+> ⚠️ As senhas do script são só para ambiente de estudo. Em produção, ficariam num cofre de senhas ou em variáveis de ambiente, nunca no repositório.
+
+## Parte 3 — Testes de Transações — [`05_transacoes.sql`](database/05_transacoes.sql)
+
+**Operação crítica escolhida: finalizar um atendimento.** São 3 passos que precisam acontecer juntos (**atomicidade**, o "A" do ACID):
+
+1. mudar o status da consulta para `realizada`;
+2. registrar o prontuário;
+3. registrar a receita (prescrições).
+
+Se qualquer passo falhar, nada pode ficar gravado. Senão a clínica teria uma consulta "realizada" sem prontuário, ou uma receita pela metade.
+
+| Cenário | O que acontece | Resultado real |
+|---|---|---|
+| **1. Sucesso** | `BEGIN TRANSACTION` → 3 passos → `COMMIT` | Consulta 4: `confirmada` → **`realizada`**, com prontuário e receita gravados |
+| **2. Falha no meio** | Passos 1 e 2 OK, passo 3 com medicamento inexistente (`id 999`) | `ERROR: ... violates foreign key constraint "fk_prescricoes_medicamento"`. Depois do `ROLLBACK`, a consulta 8 continua **`agendada`** e **sem prontuário**: os passos 1 e 2 foram desfeitos |
+| **3. Regra de negócio** (equivale a *"debitar sem saldo"*) | Tentar finalizar uma consulta **cancelada**. Um bloco PL/pgSQL verifica o status e dispara `RAISE EXCEPTION` | `ERROR: Consulta 9 não pode ser finalizada: status atual = cancelada`. Depois do `ROLLBACK`, o prontuário inserido antes **não ficou gravado** |
+| **4. Reagendamento** | Cancelar a consulta antiga + marcar a nova num horário **já ocupado** | `ERROR: duplicate key ... "ux_consultas_medico_horario"`. Depois do `ROLLBACK`, a consulta antiga continua **`agendada`** e o paciente não fica sem horário |
+| **5. `ROLLBACK` manual** | A recepcionista roda um `UPDATE` sem o filtro do médico e cancela **todas** as consultas do dia | O `SELECT` dentro da transação mostra o erro. O `ROLLBACK` devolve as 3 consultas ao estado original |
+
+Exemplo do cenário 2, como foi executado:
+
+```sql
+BEGIN TRANSACTION;
+    UPDATE consultas SET status = 'realizada' WHERE id = 8;          -- UPDATE 1
+    INSERT INTO prontuarios (consulta_id, queixa, diagnostico)
+    VALUES (8, 'Dor de estômago', 'Gastrite');                       -- INSERT 0 1
+    INSERT INTO prescricoes (prontuario_id, medicamento_id, ...)
+    VALUES (currval('prontuarios_id_seq'), 999, ...);                -- ERROR: violates foreign key
+ROLLBACK;
+
+SELECT id, status FROM consultas WHERE id = 8;   -- 8 | agendada   (voltou ao original)
+```
+
+## Parte 4 — Reflexão
+
+> **Qual é o impacto de criar índices em excesso em um banco de dados? E por que o princípio do menor privilégio é fundamental para a segurança de um sistema?**
+
+**Índices em excesso.** Um índice é como o índice remissivo de um livro: acelera muito a **leitura** (no nosso teste, a busca do histórico de um paciente caiu de ~30 ms para ~0,07 ms). Mas ele é uma **estrutura extra que precisa ser mantida**. A cada `INSERT`, `UPDATE` ou `DELETE`, o banco atualiza a tabela **e todos os índices dela**, então quanto mais índices, mais lenta fica a **escrita**. Numa clínica, isso significa agendamentos e cadastros mais lentos no horário de pico. Índices também **ocupam espaço**: no nosso banco, a tabela `consultas` tem 16 MB de dados e **20 MB de índices**. Isso aumenta o custo de disco, de memória (cache) e o tempo de backup. Além disso, índices que nenhuma consulta usa só trazem custo, e o otimizador perde tempo avaliando opções. Por isso só criamos índices para as **consultas frequentes** levantadas nos requisitos (busca por e-mail, relatórios por status/período, histórico do paciente e FKs usadas em `JOIN`), e confirmamos com `EXPLAIN` que cada um é realmente usado.
+
+**Menor privilégio.** Cada usuário deve ter **só as permissões necessárias para o seu trabalho**, porque o estrago possível é sempre igual às permissões que ele tem. Se todos usassem o superusuário `postgres`, um analista (ou um estagiário) poderia rodar sem querer um `DELETE` sem `WHERE` e apagar a tabela de pacientes. Uma falha de segurança na aplicação (como SQL Injection) também daria ao invasor **controle total do banco**. Com permissões restritas, o próprio banco bloqueia o erro: no nosso teste, o analista recebeu `permission denied` ao tentar apagar, alterar ou ler prontuários, e nem o admin consegue `DROP TABLE`. O menor privilégio também ajuda a cumprir a **LGPD**: dados de saúde só ficam visíveis para quem realmente precisa deles. E facilita a **auditoria**, porque cada pessoa ou sistema tem seu próprio usuário e dá para saber quem fez o quê.
+
+## 🎤 Apresentação (pitch de 3 minutos)
+
+O roteiro da apresentação individual está em [`docs/pitch.md`](docs/pitch.md).

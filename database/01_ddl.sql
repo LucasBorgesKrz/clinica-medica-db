@@ -1,10 +1,10 @@
 -- =============================================================
 -- Projeto: Sistema de Clínica Médica
--- Script DDL — criação do banco e das tabelas (PostgreSQL 14+)
+-- 01_ddl.sql — DDL: criação do banco e das tabelas (PostgreSQL 14+)
 -- Modelo lógico normalizado até a 3ª Forma Normal (3FN)
 --
 -- Como executar:
---   psql -U postgres -f database/init.sql
+--   psql -U postgres -f database/01_ddl.sql
 -- =============================================================
 
 -- 1) Criação do banco ------------------------------------------
@@ -128,8 +128,6 @@ CREATE TABLE prescricoes (
     CONSTRAINT ck_prescricoes_duracao     CHECK (duracao_dias > 0)
 );
 
--- 4) Índices nas FKs mais consultadas -------------------------
-CREATE INDEX ix_medicos_especialidade    ON medicos (especialidade_id);
-CREATE INDEX ix_consultas_paciente       ON consultas (paciente_id);
-CREATE INDEX ix_consultas_data           ON consultas (data_hora);
-CREATE INDEX ix_prescricoes_medicamento  ON prescricoes (medicamento_id);
+-- Observação: os índices de desempenho (busca e relatórios) ficam no
+-- script 03_indices.sql, para que seja possível comparar o plano de
+-- execução ANTES e DEPOIS da criação deles.

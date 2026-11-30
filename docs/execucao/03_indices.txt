@@ -1,0 +1,203 @@
+Timing is on.
+INSERT INTO pacientes (nome, cpf, data_nascimento, sexo, telefone, email)
+SELECT 'Paciente Teste ' || g,
+       (50000000000 + g)::text,                       -- CPF fictício com 11 dígitos
+       DATE '1950-01-01' + (g % 25000),
+       (ARRAY['M','F'])[1 + g % 2],
+       '9898' || lpad(g::text, 7, '0'),
+       'paciente' || g || '@teste.com'
+FROM generate_series(1, 20000) AS g;
+INSERT 0 20000
+Time: 128,379 ms
+INSERT INTO consultas (paciente_id, medico_id, data_hora, status, valor)
+SELECT 9 + (g % 20000),                                -- pacientes de teste (id 9 em diante)
+       1 + (g % 6),                                    -- 6 médicos
+       TIMESTAMP '2024-01-01 07:00' + ((g / 6) * INTERVAL '30 minutes'),
+       (ARRAY['realizada','realizada','realizada','cancelada','faltou'])[1 + g % 5],
+       200.00
+FROM generate_series(1, 200000) AS g;
+INSERT 0 200000
+Time: 2618,404 ms (00:02,618)
+ANALYZE;
+ANALYZE
+Time: 209,705 ms
+========== ANTES: Q1 - busca de paciente por e-mail (login / cadastro) ==========
+EXPLAIN ANALYZE
+SELECT id, nome, telefone FROM pacientes WHERE email = 'paciente15000@teste.com';
+                                              QUERY PLAN                                              
+------------------------------------------------------------------------------------------------------
+ Seq Scan on pacientes  (cost=0.00..547.10 rows=1 width=36) (actual time=1.106..1.510 rows=1 loops=1)
+   Filter: ((email)::text = 'paciente15000@teste.com'::text)
+   Rows Removed by Filter: 20007
+ Planning Time: 0.244 ms
+ Execution Time: 1.521 ms
+(5 rows)
+
+Time: 2,255 ms
+========== ANTES: Q2 - relatório de faltas por período (status + data) ==========
+EXPLAIN ANALYZE
+SELECT medico_id, COUNT(*) AS faltas
+FROM consultas
+WHERE status = 'faltou'
+  AND data_hora >= '2025-03-01' AND data_hora < '2025-04-01'
+GROUP BY medico_id;
+                                                                                                    QUERY PLAN                                                                                                    
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize GroupAggregate  (cost=5085.49..5086.27 rows=6 width=12) (actual time=37.946..41.681 rows=6 loops=1)
+   Group Key: medico_id
+   ->  Gather Merge  (cost=5085.49..5086.18 rows=6 width=12) (actual time=37.926..41.660 rows=6 loops=1)
+         Workers Planned: 1
+         Workers Launched: 1
+         ->  Sort  (cost=4085.48..4085.49 rows=6 width=12) (actual time=7.010..7.011 rows=3 loops=2)
+               Sort Key: medico_id
+               Sort Method: quicksort  Memory: 25kB
+               Worker 0:  Sort Method: quicksort  Memory: 25kB
+               ->  Partial HashAggregate  (cost=4085.34..4085.40 rows=6 width=12) (actual time=6.968..6.969 rows=3 loops=2)
+                     Group Key: medico_id
+                     Batches: 1  Memory Usage: 24kB
+                     Worker 0:  Batches: 1  Memory Usage: 24kB
+                     ->  Parallel Seq Scan on consultas  (cost=0.00..4079.93 rows=1083 width=4) (actual time=3.324..6.822 rows=893 loops=2)
+                           Filter: ((data_hora >= '2025-03-01 00:00:00'::timestamp without time zone) AND (data_hora < '2025-04-01 00:00:00'::timestamp without time zone) AND ((status)::text = 'faltou'::text))
+                           Rows Removed by Filter: 99113
+ Planning Time: 0.356 ms
+ Execution Time: 41.732 ms
+(18 rows)
+
+Time: 42,576 ms
+========== ANTES: Q3 - histórico de consultas de um paciente ==========
+EXPLAIN ANALYZE
+SELECT id, medico_id, data_hora, status
+FROM consultas
+WHERE paciente_id = 15
+ORDER BY data_hora DESC;
+                                                         QUERY PLAN                                                         
+----------------------------------------------------------------------------------------------------------------------------
+ Gather Merge  (cost=4491.75..4492.44 rows=6 width=25) (actual time=27.622..30.643 rows=10 loops=1)
+   Workers Planned: 1
+   Workers Launched: 1
+   ->  Sort  (cost=3491.74..3491.75 rows=6 width=25) (actual time=4.899..4.900 rows=5 loops=2)
+         Sort Key: data_hora DESC
+         Sort Method: quicksort  Memory: 25kB
+         Worker 0:  Sort Method: quicksort  Memory: 25kB
+         ->  Parallel Seq Scan on consultas  (cost=0.00..3491.66 rows=6 width=25) (actual time=0.006..4.862 rows=5 loops=2)
+               Filter: (paciente_id = 15)
+               Rows Removed by Filter: 100000
+ Planning Time: 0.112 ms
+ Execution Time: 30.688 ms
+(12 rows)
+
+Time: 31,203 ms
+CREATE INDEX ix_pacientes_email ON pacientes (email);
+CREATE INDEX
+Time: 18,887 ms
+CREATE INDEX ix_consultas_status_data ON consultas (status, data_hora);
+CREATE INDEX
+Time: 247,771 ms
+CREATE INDEX ix_consultas_paciente_data ON consultas (paciente_id, data_hora);
+CREATE INDEX
+Time: 120,990 ms
+CREATE INDEX ix_medicos_especialidade   ON medicos (especialidade_id);
+CREATE INDEX
+Time: 4,670 ms
+CREATE INDEX ix_prescricoes_medicamento ON prescricoes (medicamento_id);
+CREATE INDEX
+Time: 3,161 ms
+ANALYZE;
+ANALYZE
+Time: 160,117 ms
+========== DEPOIS: Q1 - busca de paciente por e-mail ==========
+EXPLAIN ANALYZE
+SELECT id, nome, telefone FROM pacientes WHERE email = 'paciente15000@teste.com';
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using ix_pacientes_email on pacientes  (cost=0.29..8.30 rows=1 width=36) (actual time=0.023..0.024 rows=1 loops=1)
+   Index Cond: ((email)::text = 'paciente15000@teste.com'::text)
+ Planning Time: 0.110 ms
+ Execution Time: 0.033 ms
+(4 rows)
+
+Time: 0,299 ms
+========== DEPOIS: Q2 - relatório de faltas por período ==========
+EXPLAIN ANALYZE
+SELECT medico_id, COUNT(*) AS faltas
+FROM consultas
+WHERE status = 'faltou'
+  AND data_hora >= '2025-03-01' AND data_hora < '2025-04-01'
+GROUP BY medico_id;
+                                                                                                QUERY PLAN                                                                                                
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate  (cost=2147.39..2147.45 rows=6 width=12) (actual time=0.503..0.504 rows=6 loops=1)
+   Group Key: medico_id
+   Batches: 1  Memory Usage: 24kB
+   ->  Bitmap Heap Scan on consultas  (cost=47.92..2138.17 rows=1843 width=4) (actual time=0.189..0.340 rows=1785 loops=1)
+         Recheck Cond: (((status)::text = 'faltou'::text) AND (data_hora >= '2025-03-01 00:00:00'::timestamp without time zone) AND (data_hora < '2025-04-01 00:00:00'::timestamp without time zone))
+         Heap Blocks: exact=91
+         ->  Bitmap Index Scan on ix_consultas_status_data  (cost=0.00..47.46 rows=1843 width=0) (actual time=0.176..0.177 rows=1785 loops=1)
+               Index Cond: (((status)::text = 'faltou'::text) AND (data_hora >= '2025-03-01 00:00:00'::timestamp without time zone) AND (data_hora < '2025-04-01 00:00:00'::timestamp without time zone))
+ Planning Time: 0.246 ms
+ Execution Time: 0.531 ms
+(10 rows)
+
+Time: 0,940 ms
+========== DEPOIS: Q3 - histórico de consultas de um paciente ==========
+EXPLAIN ANALYZE
+SELECT id, medico_id, data_hora, status
+FROM consultas
+WHERE paciente_id = 15
+ORDER BY data_hora DESC;
+                                                                QUERY PLAN                                                                 
+-------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=42.68..42.70 rows=10 width=25) (actual time=0.053..0.053 rows=10 loops=1)
+   Sort Key: data_hora DESC
+   Sort Method: quicksort  Memory: 25kB
+   ->  Bitmap Heap Scan on consultas  (cost=4.50..42.51 rows=10 width=25) (actual time=0.036..0.045 rows=10 loops=1)
+         Recheck Cond: (paciente_id = 15)
+         Heap Blocks: exact=10
+         ->  Bitmap Index Scan on ix_consultas_paciente_data  (cost=0.00..4.50 rows=10 width=0) (actual time=0.032..0.032 rows=10 loops=1)
+               Index Cond: (paciente_id = 15)
+ Planning Time: 0.062 ms
+ Execution Time: 0.065 ms
+(10 rows)
+
+Time: 0,253 ms
+========== Índices criados e espaço ocupado ==========
+SELECT t.relname                                   AS tabela,
+       i.relname                                   AS indice,
+       pg_size_pretty(pg_relation_size(i.oid))     AS tamanho
+FROM pg_index x
+JOIN pg_class i ON i.oid = x.indexrelid
+JOIN pg_class t ON t.oid = x.indrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+WHERE n.nspname = 'public'
+ORDER BY t.relname, i.relname;
+     tabela     |              indice               | tamanho 
+----------------+-----------------------------------+---------
+ consultas      | ix_consultas_paciente_data        | 6184 kB
+ consultas      | ix_consultas_status_data          | 4800 kB
+ consultas      | pk_consultas                      | 4408 kB
+ consultas      | ux_consultas_medico_horario       | 5112 kB
+ especialidades | pk_especialidades                 | 16 kB
+ especialidades | uq_especialidades_nome            | 16 kB
+ medicamentos   | pk_medicamentos                   | 16 kB
+ medicamentos   | uq_medicamentos_nome_apresentacao | 16 kB
+ medicos        | ix_medicos_especialidade          | 16 kB
+ medicos        | pk_medicos                        | 16 kB
+ medicos        | uq_medicos_crm                    | 16 kB
+ pacientes      | ix_pacientes_email                | 808 kB
+ pacientes      | pk_pacientes                      | 456 kB
+ pacientes      | uq_pacientes_cpf                  | 632 kB
+ prescricoes    | ix_prescricoes_medicamento        | 16 kB
+ prescricoes    | pk_prescricoes                    | 16 kB
+ prontuarios    | pk_prontuarios                    | 16 kB
+ prontuarios    | uq_prontuarios_consulta           | 16 kB
+(18 rows)
+
+Time: 2,873 ms
+SELECT pg_size_pretty(pg_table_size('consultas'))   AS dados_consultas,
+       pg_size_pretty(pg_indexes_size('consultas')) AS indices_consultas;
+ dados_consultas | indices_consultas 
+-----------------+-------------------
+ 16 MB           | 20 MB
+(1 row)
+
+Time: 1,193 ms

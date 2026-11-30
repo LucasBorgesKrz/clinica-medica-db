@@ -1,0 +1,172 @@
+########## CENÁRIO 1: finalizar atendimento com SUCESSO (COMMIT) ##########
+--- Antes: consulta 4 (João Silva, pediatria)
+SELECT id, status, (SELECT COUNT(*) FROM prontuarios WHERE consulta_id = 4) AS prontuarios
+FROM consultas WHERE id = 4;
+ id |   status   | prontuarios 
+----+------------+-------------
+  4 | confirmada |           0
+(1 row)
+
+BEGIN TRANSACTION;
+BEGIN
+UPDATE consultas SET status = 'realizada'
+    WHERE id = 4 AND status IN ('agendada', 'confirmada');
+UPDATE 1
+INSERT INTO prontuarios (consulta_id, queixa, diagnostico)
+    VALUES (4, 'Tosse e coriza há 5 dias', 'Resfriado comum');
+INSERT 0 1
+INSERT INTO prescricoes (prontuario_id, medicamento_id, dosagem, posologia, duracao_dias)
+    VALUES (currval('prontuarios_id_seq'), 1, '10 gotas', 'de 6 em 6 horas se houver febre', 3);
+INSERT 0 1
+COMMIT;
+COMMIT
+--- Depois do COMMIT: os 3 passos foram gravados
+SELECT c.id, c.status, pr.diagnostico, m.nome AS medicamento
+FROM consultas c
+JOIN prontuarios  pr ON pr.consulta_id   = c.id
+JOIN prescricoes  ps ON ps.prontuario_id = pr.id
+JOIN medicamentos m  ON m.id             = ps.medicamento_id
+WHERE c.id = 4;
+ id |  status   |   diagnostico   | medicamento 
+----+-----------+-----------------+-------------
+  4 | realizada | Resfriado comum | Dipirona
+(1 row)
+
+
+########## CENÁRIO 2: falha no meio da operação -> ROLLBACK ##########
+(receita com um medicamento que não existe: id 999)
+--- Antes: consulta 8 (Fernanda Lima)
+SELECT id, status, (SELECT COUNT(*) FROM prontuarios WHERE consulta_id = 8) AS prontuarios
+FROM consultas WHERE id = 8;
+ id |  status  | prontuarios 
+----+----------+-------------
+  8 | agendada |           0
+(1 row)
+
+BEGIN TRANSACTION;
+BEGIN
+UPDATE consultas SET status = 'realizada'
+    WHERE id = 8 AND status IN ('agendada', 'confirmada');
+UPDATE 1
+INSERT INTO prontuarios (consulta_id, queixa, diagnostico)
+    VALUES (8, 'Dor de estômago', 'Gastrite');
+INSERT 0 1
+INSERT INTO prescricoes (prontuario_id, medicamento_id, dosagem, posologia, duracao_dias)
+    VALUES (currval('prontuarios_id_seq'), 999, '1 cápsula', '1 vez ao dia', 30);
+psql:database/05_transacoes.sql:62: ERROR:  insert or update on table "prescricoes" violates foreign key constraint "fk_prescricoes_medicamento"
+DETAIL:  Key (medicamento_id)=(999) is not present in table "medicamentos".
+--- Depois do erro, o PostgreSQL bloqueia a transação:
+SELECT 'qualquer comando agora falha';
+psql:database/05_transacoes.sql:65: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ROLLBACK;
+ROLLBACK
+--- Depois do ROLLBACK: os passos 1 e 2 também foram desfeitos
+SELECT id, status, (SELECT COUNT(*) FROM prontuarios WHERE consulta_id = 8) AS prontuarios
+FROM consultas WHERE id = 8;
+ id |  status  | prontuarios 
+----+----------+-------------
+  8 | agendada |           0
+(1 row)
+
+
+########## CENÁRIO 3: regra de negócio violada -> ROLLBACK ##########
+(equivalente a "debitar sem saldo": finalizar uma consulta CANCELADA)
+--- Antes: consulta 9 (Juliana Martins)
+SELECT id, status, (SELECT COUNT(*) FROM prontuarios WHERE consulta_id = 9) AS prontuarios
+FROM consultas WHERE id = 9;
+ id |  status   | prontuarios 
+----+-----------+-------------
+  9 | cancelada |           0
+(1 row)
+
+BEGIN TRANSACTION;
+BEGIN
+INSERT INTO prontuarios (consulta_id, queixa, diagnostico)
+    VALUES (9, 'Acne', 'Acne vulgar');
+INSERT 0 1
+DO $$
+    DECLARE
+        v_status TEXT;
+    BEGIN
+        SELECT status INTO v_status FROM consultas WHERE id = 9 FOR UPDATE;
+        IF v_status NOT IN ('agendada', 'confirmada') THEN
+            RAISE EXCEPTION 'Consulta 9 não pode ser finalizada: status atual = %', v_status;
+        END IF;
+        UPDATE consultas SET status = 'realizada' WHERE id = 9;
+    END $$;
+psql:database/05_transacoes.sql:96: ERROR:  Consulta 9 não pode ser finalizada: status atual = cancelada
+CONTEXT:  PL/pgSQL function inline_code_block line 7 at RAISE
+ROLLBACK;
+ROLLBACK
+--- Depois do ROLLBACK: o prontuário do passo 1 NÃO ficou gravado
+SELECT id, status, (SELECT COUNT(*) FROM prontuarios WHERE consulta_id = 9) AS prontuarios
+FROM consultas WHERE id = 9;
+ id |  status   | prontuarios 
+----+-----------+-------------
+  9 | cancelada |           0
+(1 row)
+
+
+########## CENÁRIO 4: reagendamento para horário ocupado -> ROLLBACK ##########
+(cancelar a consulta antiga + marcar a nova: as duas coisas ou nenhuma)
+--- Antes: consulta 2 (Carlos, Dr. Bruno, 03/12 14h)
+SELECT id, medico_id, data_hora, status FROM consultas WHERE id = 2;
+ id | medico_id |      data_hora      |  status  
+----+-----------+---------------------+----------
+  2 |         2 | 2026-12-03 14:00:00 | agendada
+(1 row)
+
+BEGIN TRANSACTION;
+BEGIN
+UPDATE consultas SET status = 'cancelada' WHERE id = 2;
+UPDATE 1
+INSERT INTO consultas (paciente_id, medico_id, data_hora, valor)
+    VALUES (1, 2, '2026-12-01 16:00', 350.00);
+psql:database/05_transacoes.sql:117: ERROR:  duplicate key value violates unique constraint "ux_consultas_medico_horario"
+DETAIL:  Key (medico_id, data_hora)=(2, 2026-12-01 16:00:00) already exists.
+ROLLBACK;
+ROLLBACK
+--- Depois do ROLLBACK: a consulta antiga continua agendada (o paciente não ficou sem horário)
+SELECT id, medico_id, data_hora, status FROM consultas WHERE id = 2;
+ id | medico_id |      data_hora      |  status  
+----+-----------+---------------------+----------
+  2 |         2 | 2026-12-03 14:00:00 | agendada
+(1 row)
+
+
+########## CENÁRIO 5: ROLLBACK manual após um UPDATE errado ##########
+(a recepcionista queria cancelar só a agenda do Dr. Diego em 05/12, mas esqueceu o filtro do médico)
+--- Antes: consultas do dia 05/12
+SELECT id, medico_id, status FROM consultas WHERE data_hora::date = '2026-12-05' ORDER BY id;
+ id | medico_id |  status   
+----+-----------+-----------
+  8 |         6 | agendada
+  9 |         4 | cancelada
+ 10 |         1 | agendada
+(3 rows)
+
+BEGIN TRANSACTION;
+BEGIN
+UPDATE consultas SET status = 'cancelada'
+    WHERE data_hora::date = '2026-12-05';
+UPDATE 3
+--- Dentro da transação: TODAS foram canceladas (erro percebido!)
+SELECT id, medico_id, status FROM consultas WHERE data_hora::date = '2026-12-05' ORDER BY id;
+ id | medico_id |  status   
+----+-----------+-----------
+  8 |         6 | cancelada
+  9 |         4 | cancelada
+ 10 |         1 | cancelada
+(3 rows)
+
+ROLLBACK;
+ROLLBACK
+--- Depois do ROLLBACK: dados voltaram ao estado original
+SELECT id, medico_id, status FROM consultas WHERE data_hora::date = '2026-12-05' ORDER BY id;
+ id | medico_id |  status   
+----+-----------+-----------
+  8 |         6 | agendada
+  9 |         4 | cancelada
+ 10 |         1 | agendada
+(3 rows)
+

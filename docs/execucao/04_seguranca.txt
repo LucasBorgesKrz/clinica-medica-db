@@ -1,0 +1,154 @@
+DO $$
+DECLARE r TEXT;
+BEGIN
+    FOREACH r IN ARRAY ARRAY['clinica_admin', 'clinica_analista', 'clinica_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+            EXECUTE format('DROP OWNED BY %I', r);   -- remove permissões antigas
+            EXECUTE format('DROP ROLE %I', r);
+        END IF;
+    END LOOP;
+END $$;
+DO
+CREATE ROLE clinica_admin    LOGIN PASSWORD 'Admin@Clinica2026';
+CREATE ROLE
+CREATE ROLE clinica_analista LOGIN PASSWORD 'Analista@Clinica2026';
+CREATE ROLE
+CREATE ROLE clinica_app      LOGIN PASSWORD 'App@Clinica2026';
+CREATE ROLE
+REVOKE ALL ON DATABASE clinica_medica FROM PUBLIC;
+REVOKE
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+REVOKE
+GRANT CONNECT ON DATABASE clinica_medica TO clinica_admin, clinica_analista, clinica_app;
+GRANT
+GRANT USAGE   ON SCHEMA public           TO clinica_admin, clinica_analista, clinica_app;
+GRANT
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES    IN SCHEMA public TO clinica_admin;
+GRANT
+GRANT USAGE, SELECT                  ON ALL SEQUENCES IN SCHEMA public TO clinica_admin;
+GRANT
+GRANT SELECT ON especialidades, medicos, pacientes, consultas, medicamentos TO clinica_analista;
+GRANT
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES    IN SCHEMA public TO clinica_app;
+GRANT
+GRANT USAGE, SELECT          ON ALL SEQUENCES IN SCHEMA public TO clinica_app;
+GRANT
+========== Permissões concedidas por usuário ==========
+SELECT grantee                                         AS usuario,
+       table_name                                      AS tabela,
+       string_agg(privilege_type, ', ' ORDER BY privilege_type) AS permissoes
+FROM information_schema.role_table_grants
+WHERE grantee IN ('clinica_admin', 'clinica_analista', 'clinica_app')
+GROUP BY grantee, table_name
+ORDER BY grantee, table_name;
+     usuario      |     tabela     |           permissoes           
+------------------+----------------+--------------------------------
+ clinica_admin    | consultas      | DELETE, INSERT, SELECT, UPDATE
+ clinica_admin    | especialidades | DELETE, INSERT, SELECT, UPDATE
+ clinica_admin    | medicamentos   | DELETE, INSERT, SELECT, UPDATE
+ clinica_admin    | medicos        | DELETE, INSERT, SELECT, UPDATE
+ clinica_admin    | pacientes      | DELETE, INSERT, SELECT, UPDATE
+ clinica_admin    | prescricoes    | DELETE, INSERT, SELECT, UPDATE
+ clinica_admin    | prontuarios    | DELETE, INSERT, SELECT, UPDATE
+ clinica_analista | consultas      | SELECT
+ clinica_analista | especialidades | SELECT
+ clinica_analista | medicamentos   | SELECT
+ clinica_analista | medicos        | SELECT
+ clinica_analista | pacientes      | SELECT
+ clinica_app      | consultas      | INSERT, SELECT, UPDATE
+ clinica_app      | especialidades | INSERT, SELECT, UPDATE
+ clinica_app      | medicamentos   | INSERT, SELECT, UPDATE
+ clinica_app      | medicos        | INSERT, SELECT, UPDATE
+ clinica_app      | pacientes      | INSERT, SELECT, UPDATE
+ clinica_app      | prescricoes    | INSERT, SELECT, UPDATE
+ clinica_app      | prontuarios    | INSERT, SELECT, UPDATE
+(19 rows)
+
+
+########## USUÁRIO ANALISTA (somente leitura) ##########
+SET ROLE clinica_analista;
+SET
+SELECT current_user AS conectado_como;
+  conectado_como  
+------------------
+ clinica_analista
+(1 row)
+
+--- Analista LÊ dados: permitido
+SELECT status, COUNT(*) AS total FROM consultas GROUP BY status ORDER BY status;
+   status   | total  
+------------+--------
+ agendada   |      3
+ cancelada  |  40001
+ confirmada |      1
+ faltou     |  40000
+ realizada  | 120005
+(5 rows)
+
+--- Analista tenta APAGAR uma consulta: deve dar ERRO de permissão
+DELETE FROM consultas WHERE id = 9;
+psql:database/04_seguranca.sql:79: ERROR:  permission denied for table consultas
+--- Analista tenta ALTERAR o valor de um médico: deve dar ERRO
+UPDATE medicos SET valor_consulta = 0 WHERE id = 1;
+psql:database/04_seguranca.sql:82: ERROR:  permission denied for table medicos
+--- Analista tenta INSERIR um paciente: deve dar ERRO
+INSERT INTO pacientes (nome, cpf, data_nascimento, telefone)
+VALUES ('Invasor', '00000000000', '1990-01-01', '000');
+psql:database/04_seguranca.sql:86: ERROR:  permission denied for table pacientes
+--- Analista tenta LER prontuários (dado sensível): deve dar ERRO
+SELECT * FROM prontuarios LIMIT 1;
+psql:database/04_seguranca.sql:89: ERROR:  permission denied for table prontuarios
+RESET ROLE;
+RESET
+
+########## USUÁRIO DA APLICAÇÃO (sem DELETE) ##########
+SET ROLE clinica_app;
+SET
+SELECT current_user AS conectado_como;
+ conectado_como 
+----------------
+ clinica_app
+(1 row)
+
+--- App cancela uma consulta (UPDATE): permitido
+UPDATE consultas SET status = 'cancelada' WHERE id = 10;
+UPDATE 1
+--- App tenta APAGAR a consulta: deve dar ERRO
+DELETE FROM consultas WHERE id = 10;
+psql:database/04_seguranca.sql:102: ERROR:  permission denied for table consultas
+RESET ROLE;
+RESET
+UPDATE consultas SET status = 'agendada' WHERE id = 10;
+UPDATE 1
+
+########## USUÁRIO ADMIN (leitura, escrita e exclusão) ##########
+SET ROLE clinica_admin;
+SET
+SELECT current_user AS conectado_como;
+ conectado_como 
+----------------
+ clinica_admin
+(1 row)
+
+--- Admin insere, altera e exclui um medicamento: permitido
+INSERT INTO medicamentos (nome, principio_ativo, apresentacao)
+VALUES ('Paracetamol', 'Paracetamol', 'comprimido 750 mg');
+INSERT 0 1
+UPDATE medicamentos SET apresentacao = 'comprimido 500 mg' WHERE nome = 'Paracetamol';
+UPDATE 1
+DELETE FROM medicamentos WHERE nome = 'Paracetamol';
+DELETE 1
+--- Admin tenta APAGAR A TABELA inteira: deve dar ERRO (não é dono)
+DROP TABLE consultas;
+psql:database/04_seguranca.sql:119: ERROR:  must be owner of table consultas
+--- Admin tenta TRUNCATE (esvaziar a tabela): deve dar ERRO
+TRUNCATE TABLE pacientes;
+psql:database/04_seguranca.sql:122: ERROR:  permission denied for table pacientes
+RESET ROLE;
+RESET
+SELECT current_user AS de_volta_como;
+ de_volta_como 
+---------------
+ postgres
+(1 row)
+
