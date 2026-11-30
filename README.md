@@ -1,10 +1,10 @@
-# 🏥 Sistema de Clínica Médica — Banco de Dados
+# Sistema de Clínica Médica — Banco de Dados
 
 Projeto final da disciplina de Banco de Dados: modelagem e implementação do banco de dados de uma clínica médica de pequeno/médio porte, usando **PostgreSQL**.
 
 ---
 
-## 👥 Integrante
+## Integrante
 
 | Nome | RA |
 |---|---|
@@ -12,7 +12,7 @@ Projeto final da disciplina de Banco de Dados: modelagem e implementação do ba
 
 ---
 
-## 📑 Entregas
+## Entregas
 
 | Semana | Conteúdo | Seção |
 |---|---|---|
@@ -22,7 +22,7 @@ Projeto final da disciplina de Banco de Dados: modelagem e implementação do ba
 
 ---
 
-## 📁 Estrutura do repositório
+## Estrutura do repositório
 
 ```
 clinica-medica-db/
@@ -120,7 +120,7 @@ Para evitar *scope creep*, esta primeira versão foca em **dois módulos**:
 - **Paciente N : N Médico** — resolvido pela entidade associativa **Consulta**.
 - **Consulta 1 : 0..1 Prontuário** — cada consulta realizada gera no máximo um prontuário.
 
-### Decisão tecnológica: ✅ PostgreSQL (relacional)
+### Decisão tecnológica: PostgreSQL (relacional)
 
 ### Justificativa
 
@@ -131,7 +131,7 @@ Escolhemos **PostgreSQL** porque o núcleo do sistema é o **agendamento de cons
 - **DER:** ver [`docs/DER.md`](docs/DER.md).
 - **Script inicial:** [`database/01_ddl.sql`](database/01_ddl.sql) *(na época chamado `init.sql`)* cria o banco `clinica_medica` e as tabelas, começando pela tabela principal `pacientes`.
 
-### ⭐ Bônus — Regras de negócio no banco
+### Bônus — Regras de negócio no banco
 
 | Regra | Implementação |
 |---|---|
@@ -166,7 +166,7 @@ No nosso caso, a análise dos requisitos (RNF01 – consistência, e as entidade
 
 ![MER conceitual](docs/mer-conceitual.png)
 
-📄 Versão em PDF: [`docs/mer-conceitual.pdf`](docs/mer-conceitual.pdf)
+Versão em PDF: [`docs/mer-conceitual.pdf`](docs/mer-conceitual.pdf)
 
 O MER foi feito na notação de Chen (a mesma do brModelo): **retângulos** são entidades, **losangos** são relacionamentos, **pirulitos** são atributos (● = identificador) e os pares **(mín, máx)** indicam a cardinalidade. Nesta etapa ainda **não existem tabelas nem FKs** — só o "mundo real" da clínica.
 
@@ -197,7 +197,7 @@ O MER foi feito na notação de Chen (a mesma do brModelo): **retângulos** são
 
 ![Modelo lógico](docs/modelo-logico.png)
 
-📄 Versão em PDF: [`docs/modelo-logico.pdf`](docs/modelo-logico.pdf)
+Versão em PDF: [`docs/modelo-logico.pdf`](docs/modelo-logico.pdf)
 
 ### Do conceitual para o lógico
 
@@ -234,7 +234,7 @@ Além das chaves, existem **chaves candidatas** com `UNIQUE`: `pacientes.cpf`, `
 **2ª Forma Normal (2FN) — sem dependência parcial da chave**
 
 - Só faz sentido checar a 2FN em tabelas com **PK composta**. No nosso modelo, a única é `prescricoes (prontuario_id, medicamento_id)`.
-- `dosagem`, `posologia` e `duracao_dias` dependem **das duas colunas juntas** (a dosagem é *daquele* remédio *naquela* receita) → ✅ OK.
+- `dosagem`, `posologia` e `duracao_dias` dependem **das duas colunas juntas** (a dosagem é *daquele* remédio *naquela* receita) → OK.
 - O **nome** e o **princípio ativo** do remédio dependeriam só de `medicamento_id` (dependência parcial). Por isso eles **ficam na tabela `medicamentos`** e não em `prescricoes`.
 - As outras tabelas têm PK simples (`id`), então não podem ter dependência parcial → já estão na 2FN.
 
@@ -303,7 +303,7 @@ E a receita normalizada (N:N `prontuarios` ↔ `medicamentos` via `prescricoes`)
  Mariana Costa  | Cefaleia tensional    | Dipirona    | 1 comprimido | de 6 em 6 horas se houver dor
 ```
 
-### ⭐ Bônus — Violações de integridade
+### Bônus — Violações de integridade
 
 Todos os comandos abaixo foram **rejeitados pelo banco** (mensagens reais da execução):
 
@@ -320,7 +320,7 @@ Todos os comandos abaixo foram **rejeitados pelo banco** (mensagens reais da exe
 
 Ao final, a contagem de linhas mostra que **nenhum registro inválido foi gravado**.
 
-### 🧩 Desafio de Normalização — da planilha à 3FN
+### Desafio de Normalização — da planilha à 3FN
 
 Antes de ter um sistema, muitas clínicas controlam os atendimentos numa **planilha única**, como esta:
 
@@ -444,18 +444,18 @@ Além disso, o script faz `REVOKE ALL ... FROM PUBLIC`: quem não recebeu permis
 
 | Usuário | Tentativa | Resultado real |
 |---|---|---|
-| analista | `SELECT ... FROM consultas` | ✅ permitido |
-| analista | `DELETE FROM consultas WHERE id = 9` | ❌ `ERROR: permission denied for table consultas` |
-| analista | `UPDATE medicos SET valor_consulta = 0` | ❌ `ERROR: permission denied for table medicos` |
-| analista | `INSERT INTO pacientes ...` | ❌ `ERROR: permission denied for table pacientes` |
-| analista | `SELECT * FROM prontuarios` | ❌ `ERROR: permission denied for table prontuarios` |
-| app | `UPDATE consultas SET status = 'cancelada'` | ✅ permitido |
-| app | `DELETE FROM consultas WHERE id = 10` | ❌ `ERROR: permission denied for table consultas` |
-| admin | `INSERT` + `UPDATE` + `DELETE` em `medicamentos` | ✅ permitido |
-| admin | `DROP TABLE consultas` | ❌ `ERROR: must be owner of table consultas` |
-| admin | `TRUNCATE TABLE pacientes` | ❌ `ERROR: permission denied for table pacientes` |
+| analista | `SELECT ... FROM consultas` | permitido |
+| analista | `DELETE FROM consultas WHERE id = 9` | `ERROR: permission denied for table consultas` |
+| analista | `UPDATE medicos SET valor_consulta = 0` | `ERROR: permission denied for table medicos` |
+| analista | `INSERT INTO pacientes ...` | `ERROR: permission denied for table pacientes` |
+| analista | `SELECT * FROM prontuarios` | `ERROR: permission denied for table prontuarios` |
+| app | `UPDATE consultas SET status = 'cancelada'` | permitido |
+| app | `DELETE FROM consultas WHERE id = 10` | `ERROR: permission denied for table consultas` |
+| admin | `INSERT` + `UPDATE` + `DELETE` em `medicamentos` | permitido |
+| admin | `DROP TABLE consultas` | `ERROR: must be owner of table consultas` |
+| admin | `TRUNCATE TABLE pacientes` | `ERROR: permission denied for table pacientes` |
 
-> ⚠️ As senhas do script são só para ambiente de estudo. Em produção, ficariam num cofre de senhas ou em variáveis de ambiente, nunca no repositório.
+> As senhas do script são só para ambiente de estudo. Em produção, ficariam num cofre de senhas ou em variáveis de ambiente, nunca no repositório.
 
 ## Parte 3 — Testes de Transações — [`05_transacoes.sql`](database/05_transacoes.sql)
 
